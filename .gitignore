@@ -1,0 +1,4 @@
+attachment/build/
+.DS_Store
+*.o
+*.a
