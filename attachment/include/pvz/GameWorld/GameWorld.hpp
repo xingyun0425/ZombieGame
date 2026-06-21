@@ -29,7 +29,6 @@ public:
 
   void AddSun(int amount);
   void SpawnSunBurst(int x, int y);
-  void SpawnRandomSun();
   void SpawnSunflower(int row, int col);
   void SpawnWallnut(int row, int col);
   void SpawnPeashooter(int row, int col);
@@ -59,7 +58,6 @@ private:
   int m_progressStage = 1;
   int m_brainCount = 0;
   int m_sun = 0;
-  int m_randomSunCountdown = 0;
 
   struct SlotInfo {
     int row;

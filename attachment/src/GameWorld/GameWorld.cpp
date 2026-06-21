@@ -121,7 +121,6 @@ void GameWorld::Init() {
 
   // 创建阳光计数器文本（左上）
   m_sun = 150;
-  m_randomSunCountdown = randInt(120, 240);
   m_sunCounter = std::make_unique<TextBase>(SUN_COUNTER_X, SUN_COUNTER_Y, std::to_string(m_sun), 0.0, 0.0, 0.0, true);
   
 
@@ -201,13 +200,6 @@ void GameWorld::Init() {
 LevelStatus GameWorld::Update() {
   if (m_sunCounter != nullptr) {
     m_sunCounter->SetText(std::to_string(m_sun));
-  }
-
-  if (m_randomSunCountdown <= 0) {
-    SpawnRandomSun();
-    m_randomSunCountdown = randInt(150, 240);
-  } else {
-    --m_randomSunCountdown;
   }
 
   // First pass: update all active gameplay objects. During Update(),
@@ -375,7 +367,6 @@ void GameWorld::CleanUp() {
   m_progressFillSprite = nullptr;
   m_brainCount = 0;
   m_sun = 0;
-  m_randomSunCountdown = 0;
   for (auto& brain : m_brainIcons) {
     brain = nullptr;
   }
@@ -423,12 +414,6 @@ void GameWorld::SpawnSunBurst(int x, int y) {
     const int sunY = y + offset[1];
     QueueAddObject(std::make_unique<SunObject>(this, sunX, sunY, sunY, 25));
   }
-}
-
-void GameWorld::SpawnRandomSun() {
-  const int x = randInt(120, WINDOW_WIDTH - 120);
-  const int targetY = randInt(240, WINDOW_HEIGHT - 120);
-  QueueAddObject(std::make_unique<SunObject>(this, x, targetY, 25));
 }
 
 void GameWorld::SpawnSunflower(int row, int col) {
@@ -605,7 +590,6 @@ void GameWorld::StartNextStage() {
   if (m_sunCounter != nullptr) {
     m_sunCounter->SetText(std::to_string(m_sun));
   }
-  m_randomSunCountdown = randInt(120, 240);
 
   m_brainCount = GAME_ROWS;
   if (m_brainCountText != nullptr) {
