@@ -6,7 +6,6 @@
 #include <array>
 #include <utility>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "pvz/Framework/WorldBase.hpp"
@@ -89,7 +88,6 @@ private:
   // Future plants can register their occupied grid so GameWorld can clear it
   // automatically when the plant object is removed.
   std::unordered_map<GameObject*, std::pair<int, int>> m_plantCells;
-  std::unordered_set<GameObject*> m_noSunBurstPlants;
 
   // Queue a new gameplay object to be added after the current Update
   // iteration finishes. Safe to call from inside GameObject::Update().

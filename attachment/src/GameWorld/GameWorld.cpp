@@ -325,10 +325,9 @@ LevelStatus GameWorld::Update() {
         return false;
       }
 
-      if (object->GetType() == GameObjectType::SUNFLOWER && m_noSunBurstPlants.find(object) == m_noSunBurstPlants.end()) {
+      if (object->GetType() == GameObjectType::SUNFLOWER) {
         SpawnSunBurst(object->GetX(), object->GetY());
       }
-      m_noSunBurstPlants.erase(object);
       ClearPlantCell(object);
       return true;
     });
@@ -389,7 +388,6 @@ void GameWorld::CleanUp() {
   }
 
   m_plantCells.clear();
-  m_noSunBurstPlants.clear();
 
   // 清理任何在 Update 中排队但未加入的对象
   m_pendingAdds.clear();
@@ -515,7 +513,6 @@ bool GameWorld::StealPlantAt(int row, int col) {
       continue;
     }
     if (it->second.first == row && it->second.second == col) {
-      m_noSunBurstPlants.insert(object);
       object->MarkDead();
       return true;
     }
@@ -572,7 +569,6 @@ void GameWorld::ClearStageObjects() {
   m_pendingAdds.clear();
 
   m_plantCells.clear();
-  m_noSunBurstPlants.clear();
   for (int row = 0; row < GAME_ROWS; ++row) {
     for (int col = 0; col < GAME_COLS; ++col) {
       m_hasPlant[row][col] = false;
