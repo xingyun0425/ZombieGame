@@ -121,7 +121,6 @@ void GameWorld::Init() {
 
   // 创建阳光计数器文本（左上）
   m_sun = 150;
-  m_randomSunCountdown = randInt(120, 240);
   m_sunCounter = std::make_unique<TextBase>(SUN_COUNTER_X, SUN_COUNTER_Y, std::to_string(m_sun), 0.0, 0.0, 0.0, true);
   
 
@@ -137,7 +136,7 @@ void GameWorld::Init() {
   // 创建关卡进度条背景与当前阶段
   AddObject<HudSprite>(ImageID::PROGRESS_METER_EMPTY, WINDOW_WIDTH - 95, 20, 158, 24);
   m_progressStageSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_STAGE_1, WINDOW_WIDTH - 95, 20, 158, 24);
-  m_progressFillSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_FILL, WINDOW_WIDTH - 110, 23, 86, 11);
+  m_progressFillSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_FILL, WINDOW_WIDTH - 95, 6, 86, 11);
 
   // 创建红线：位置由推进阶段 + 1 列缓冲区共同决定
   m_progressStage = 1;
@@ -201,13 +200,6 @@ void GameWorld::Init() {
 LevelStatus GameWorld::Update() {
   if (m_sunCounter != nullptr) {
     m_sunCounter->SetText(std::to_string(m_sun));
-  }
-
-  if (m_randomSunCountdown <= 0) {
-    SpawnRandomSun();
-    m_randomSunCountdown = randInt(150, 240);
-  } else {
-    --m_randomSunCountdown;
   }
 
   // First pass: update all active gameplay objects. During Update(),
@@ -375,7 +367,6 @@ void GameWorld::CleanUp() {
   m_progressFillSprite = nullptr;
   m_brainCount = 0;
   m_sun = 0;
-  m_randomSunCountdown = 0;
   for (auto& brain : m_brainIcons) {
     brain = nullptr;
   }
@@ -421,14 +412,8 @@ void GameWorld::SpawnSunBurst(int x, int y) {
   for (const auto& offset : offsets) {
     const int sunX = x + offset[0];
     const int sunY = y + offset[1];
-    QueueAddObject(std::make_unique<SunObject>(this, sunX, sunY, sunY, 25));
+    QueueAddObject(std::make_unique<SunObject>(this, x, y, sunX, sunY, 25));
   }
-}
-
-void GameWorld::SpawnRandomSun() {
-  const int x = randInt(120, WINDOW_WIDTH - 120);
-  const int targetY = randInt(240, WINDOW_HEIGHT - 120);
-  QueueAddObject(std::make_unique<SunObject>(this, x, targetY, 25));
 }
 
 void GameWorld::SpawnSunflower(int row, int col) {
@@ -541,7 +526,7 @@ bool GameWorld::StealPlantAt(int row, int col) {
 void GameWorld::GeneratePlantDefense() {
   std::vector<std::pair<int, int>> cells;
   std::vector<bool> forceSunflower;
-  const int maxPlantCol = std::max(0, m_redLineCol - 1);
+  const int maxPlantCol = std::max(0, m_redLineCol - 2);
   for (int row = 0; row < GAME_ROWS; ++row) {
     for (int col = 0; col <= maxPlantCol; ++col) {
       cells.push_back({ row, col });
@@ -605,7 +590,6 @@ void GameWorld::StartNextStage() {
   if (m_sunCounter != nullptr) {
     m_sunCounter->SetText(std::to_string(m_sun));
   }
-  m_randomSunCountdown = randInt(120, 240);
 
   m_brainCount = GAME_ROWS;
   if (m_brainCountText != nullptr) {
@@ -642,7 +626,7 @@ void GameWorld::UpdateProgressUI() {
   }
 
   if (m_progressFillSprite != nullptr) {
-    m_progressFillSprite->MoveTo(WINDOW_WIDTH - 110, 23);
+    m_progressFillSprite->MoveTo(WINDOW_WIDTH - 95, 6);
   }
 }
 //判断哪里可以放置僵尸
