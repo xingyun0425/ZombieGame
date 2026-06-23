@@ -136,7 +136,7 @@ void GameWorld::Init() {
   // 创建关卡进度条背景与当前阶段
   AddObject<HudSprite>(ImageID::PROGRESS_METER_EMPTY, WINDOW_WIDTH - 95, 20, 158, 24);
   m_progressStageSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_STAGE_1, WINDOW_WIDTH - 95, 20, 158, 24);
-  m_progressFillSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_FILL, WINDOW_WIDTH - 110, 23, 86, 11);
+  m_progressFillSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_FILL, WINDOW_WIDTH - 95, 6, 86, 11);
 
   // 创建红线：位置由推进阶段 + 1 列缓冲区共同决定
   m_progressStage = 1;
@@ -412,7 +412,7 @@ void GameWorld::SpawnSunBurst(int x, int y) {
   for (const auto& offset : offsets) {
     const int sunX = x + offset[0];
     const int sunY = y + offset[1];
-    QueueAddObject(std::make_unique<SunObject>(this, sunX, sunY, sunY, 25));
+    QueueAddObject(std::make_unique<SunObject>(this, x, y, sunX, sunY, 25));
   }
 }
 
@@ -526,7 +526,7 @@ bool GameWorld::StealPlantAt(int row, int col) {
 void GameWorld::GeneratePlantDefense() {
   std::vector<std::pair<int, int>> cells;
   std::vector<bool> forceSunflower;
-  const int maxPlantCol = std::max(0, m_redLineCol - 1);
+  const int maxPlantCol = std::max(0, m_redLineCol - 2);
   for (int row = 0; row < GAME_ROWS; ++row) {
     for (int col = 0; col <= maxPlantCol; ++col) {
       cells.push_back({ row, col });
@@ -626,7 +626,7 @@ void GameWorld::UpdateProgressUI() {
   }
 
   if (m_progressFillSprite != nullptr) {
-    m_progressFillSprite->MoveTo(WINDOW_WIDTH - 110, 23);
+    m_progressFillSprite->MoveTo(WINDOW_WIDTH - 95, 6);
   }
 }
 //判断哪里可以放置僵尸
