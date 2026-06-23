@@ -134,7 +134,6 @@ void GameWorld::Init() {
   }
 
   // 创建关卡进度条背景与当前阶段
-  AddObject<HudSprite>(ImageID::PROGRESS_METER_EMPTY, WINDOW_WIDTH - 95, 20, 158, 24);
   m_progressStageSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_STAGE_1, WINDOW_WIDTH - 95, 20, 158, 24);
   m_progressFillSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_FILL, WINDOW_WIDTH - 95, 6, 86, 11);
 
@@ -477,7 +476,8 @@ bool GameWorld::HasZombieOnRight(int row, int x) const {
     if (object == nullptr || object->IsDead() || object->GetType() != GameObjectType::ZOMBIE) {
       continue;
     }
-    if (std::abs(object->GetY() - rowY) <= LAWN_GRID_HEIGHT / 2 && object->GetX() > x) {
+    const int zombieRightEdge = object->GetX() + object->GetWidth() / 2;
+    if (std::abs(object->GetY() - rowY) <= LAWN_GRID_HEIGHT / 2 && zombieRightEdge > x) {
       return true;
     }
   }

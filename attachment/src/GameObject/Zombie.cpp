@@ -72,7 +72,7 @@ void Zombie::Update() {
 	}
 
 	if (m_isPoleRunning) {
-		if (m_world != nullptr && m_world->HasPlantAt(GetX() - 40, GetY(), GetWidth(), GetHeight())) {
+		if (m_world != nullptr && m_world->HasPlantAt(GetX() - 60, GetY(), GetWidth(), GetHeight())) {
 			m_isJumping = true;
 			m_jumpTicks = 42;
 			PlayAnimation(AnimID::JUMP);
