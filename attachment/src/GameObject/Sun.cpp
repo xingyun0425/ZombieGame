@@ -20,20 +20,20 @@ GameObjectType SunObject::GetType() const {
 }
 
 SunObject::SunObject(GameWorld* world, int x, int y, int value)
-	: GameObject(ImageID::SUN, x, WINDOW_HEIGHT + 40, LayerID::SUN, 80, 80, AnimID::IDLE),
+	: GameObject(ImageID::SUN, x, WINDOW_HEIGHT + HEIGHT / 2, LayerID::SUN, WIDTH, HEIGHT, AnimID::IDLE),
 	  m_world(world), m_targetX(x), m_targetY(y), m_value(value) {
 }
 
 SunObject::SunObject(GameWorld* world, int x, int y, int targetY, int value)
-	: GameObject(ImageID::SUN, x, y, LayerID::SUN, 80, 80, AnimID::IDLE),
+	: GameObject(ImageID::SUN, x, y, LayerID::SUN, WIDTH, HEIGHT, AnimID::IDLE),
 	  m_world(world), m_targetX(x), m_targetY(targetY), m_value(value) {
 }
 
 SunObject::SunObject(GameWorld* world, int x, int y, int targetX, int targetY, int value)
-	: GameObject(ImageID::SUN, x, y, LayerID::SUN, 80, 80, AnimID::IDLE),
+	: GameObject(ImageID::SUN, x, y, LayerID::SUN, WIDTH, HEIGHT, AnimID::IDLE),
 	  m_world(world), m_targetX(targetX), m_targetY(targetY), m_value(value) {
 }
-
+//向日葵死亡时散落多个阳光，就可以从同一个位置飞向不同目标点
 void SunObject::Update() {
 	if (GetX() != m_targetX || GetY() != m_targetY) {
 		MoveTo(StepToward(GetX(), m_targetX, m_fallSpeed),

@@ -10,7 +10,7 @@
 
 #include "pvz/Framework/WorldBase.hpp"
 
-#include "pvz/GameObject/GameObject.hpp"
+#include "pvz/GameObject/Zombie.hpp"
 
 #include "pvz/Framework/TextBase.hpp"
 #include "pvz/utils.hpp"
@@ -64,9 +64,19 @@ private:
     ObjectBase* sprite = nullptr;
   };
 
+  enum class ZombieCardKind {
+    Regular,
+    Conehead,
+    Pole,
+    Bucket,
+    Bungee,
+  };
+
   struct CardInfo {
+    ZombieCardKind kind;
     ImageID image;
     ImageID spawnImage;
+    ZombieKind spawnKind;
     int cost;
     int cooldownTicks;
     int cooldownRemaining;
@@ -75,6 +85,18 @@ private:
     ObjectBase* sprite = nullptr;
     ObjectBase* cooldownMask = nullptr;
   };
+
+  static constexpr int REGULAR_ZOMBIE_COST = 50;
+  static constexpr int CONEHEAD_ZOMBIE_COST = 75;
+  static constexpr int POLE_ZOMBIE_COST = 75;
+  static constexpr int BUCKET_ZOMBIE_COST = 125;
+  static constexpr int BUNGEE_ZOMBIE_COST = 125;
+  static constexpr int ZOMBIE_CARD_COOLDOWN_TICKS = 120;
+  static constexpr int REGULAR_ZOMBIE_HP = 260;
+  static constexpr int CONEHEAD_ZOMBIE_HP = 560;
+  static constexpr int POLE_ZOMBIE_HP = 420;
+  static constexpr int BUCKET_ZOMBIE_HP = 1450;
+  static constexpr int DEFAULT_ZOMBIE_SPEED = 1;
 
   std::vector<SlotInfo> m_slots;
   std::vector<CardInfo> m_zombieCards;
@@ -124,17 +146,19 @@ private:
   void UpdateRedLinePosition();
 
 // Traits for different zombie cards. These encapsulate image, cost and cooldown.
-struct RegularZombieTraits { static constexpr ImageID image = ImageID::ZOMBIE_CARD_REGULAR; static constexpr ImageID spawnImage = ImageID::REGULAR_ZOMBIE; static constexpr int cost = 50; static constexpr int cooldown = 120; static constexpr int hp = 260; static constexpr int speed = 1; };
-struct ConeheadZombieTraits { static constexpr ImageID image = ImageID::ZOMBIE_CARD_CONEHEAD; static constexpr ImageID spawnImage = ImageID::CONEHEAD_ZOMBIE; static constexpr int cost = 75; static constexpr int cooldown = 120; static constexpr int hp = 560; static constexpr int speed = 1; };
-struct PoleZombieTraits { static constexpr ImageID image = ImageID::ZOMBIE_CARD_POLE; static constexpr ImageID spawnImage = ImageID::POLE_VAULTING_ZOMBIE; static constexpr int cost = 75; static constexpr int cooldown = 120; static constexpr int hp = 420; static constexpr int speed = 1; };
-struct BucketZombieTraits { static constexpr ImageID image = ImageID::ZOMBIE_CARD_BUCKET; static constexpr ImageID spawnImage = ImageID::BUCKET_HEAD_ZOMBIE; static constexpr int cost = 125; static constexpr int cooldown = 120; static constexpr int hp = 1450; static constexpr int speed = 1; };
-struct BungeeZombieTraits { static constexpr ImageID image = ImageID::ZOMBIE_CARD_BUNGEE; static constexpr ImageID spawnImage = ImageID::BUNGEE_ZOMBIE; static constexpr int cost = 125; static constexpr int cooldown = 120; static constexpr int hp = 450; static constexpr int speed = 1; };
+struct RegularZombieTraits { static constexpr ZombieCardKind kind = ZombieCardKind::Regular; static constexpr ImageID image = ImageID::ZOMBIE_CARD_REGULAR; static constexpr ImageID spawnImage = ImageID::REGULAR_ZOMBIE; static constexpr ZombieKind spawnKind = ZombieKind::Regular; static constexpr int cost = REGULAR_ZOMBIE_COST; static constexpr int cooldown = ZOMBIE_CARD_COOLDOWN_TICKS; static constexpr int hp = REGULAR_ZOMBIE_HP; static constexpr int speed = DEFAULT_ZOMBIE_SPEED; };
+struct ConeheadZombieTraits { static constexpr ZombieCardKind kind = ZombieCardKind::Conehead; static constexpr ImageID image = ImageID::ZOMBIE_CARD_CONEHEAD; static constexpr ImageID spawnImage = ImageID::CONEHEAD_ZOMBIE; static constexpr ZombieKind spawnKind = ZombieKind::Conehead; static constexpr int cost = CONEHEAD_ZOMBIE_COST; static constexpr int cooldown = ZOMBIE_CARD_COOLDOWN_TICKS; static constexpr int hp = CONEHEAD_ZOMBIE_HP; static constexpr int speed = DEFAULT_ZOMBIE_SPEED; };
+struct PoleZombieTraits { static constexpr ZombieCardKind kind = ZombieCardKind::Pole; static constexpr ImageID image = ImageID::ZOMBIE_CARD_POLE; static constexpr ImageID spawnImage = ImageID::POLE_VAULTING_ZOMBIE; static constexpr ZombieKind spawnKind = ZombieKind::Pole; static constexpr int cost = POLE_ZOMBIE_COST; static constexpr int cooldown = ZOMBIE_CARD_COOLDOWN_TICKS; static constexpr int hp = POLE_ZOMBIE_HP; static constexpr int speed = DEFAULT_ZOMBIE_SPEED; };
+struct BucketZombieTraits { static constexpr ZombieCardKind kind = ZombieCardKind::Bucket; static constexpr ImageID image = ImageID::ZOMBIE_CARD_BUCKET; static constexpr ImageID spawnImage = ImageID::BUCKET_HEAD_ZOMBIE; static constexpr ZombieKind spawnKind = ZombieKind::Bucket; static constexpr int cost = BUCKET_ZOMBIE_COST; static constexpr int cooldown = ZOMBIE_CARD_COOLDOWN_TICKS; static constexpr int hp = BUCKET_ZOMBIE_HP; static constexpr int speed = DEFAULT_ZOMBIE_SPEED; };
+struct BungeeZombieTraits { static constexpr ZombieCardKind kind = ZombieCardKind::Bungee; static constexpr ImageID image = ImageID::ZOMBIE_CARD_BUNGEE; static constexpr ImageID spawnImage = ImageID::BUNGEE_ZOMBIE; static constexpr ZombieKind spawnKind = ZombieKind::Regular; static constexpr int cost = BUNGEE_ZOMBIE_COST; static constexpr int cooldown = ZOMBIE_CARD_COOLDOWN_TICKS; static constexpr int hp = BungeeZombie::DEFAULT_HP; static constexpr int speed = DEFAULT_ZOMBIE_SPEED; };
 
 template<typename Traits>
 inline CardInfo MakeCardInfo() {
   CardInfo c;
+  c.kind = Traits::kind;
   c.image = Traits::image;
   c.spawnImage = Traits::spawnImage;
+  c.spawnKind = Traits::spawnKind;
   c.cost = Traits::cost;
   c.cooldownTicks = Traits::cooldown;
   c.cooldownRemaining = 0;

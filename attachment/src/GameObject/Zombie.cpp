@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+//普通僵尸
 GameObjectType Zombie::GetType() const {
 	return GameObjectType::ZOMBIE;
 }
@@ -27,26 +28,27 @@ bool Zombie::CanEatPlant() const {
 }
 
 int Zombie::GetPlantBiteDamage() const {
-	return 4;
+	return PLANT_BITE_DAMAGE;
 }
 
+//构造函数
 Zombie::Zombie(int x, int y, int hp, GameWorld* world)
-	: Zombie(ImageID::REGULAR_ZOMBIE, x, y, hp, 1, world) {
+	: Zombie(ZombieKind::Regular, ImageID::REGULAR_ZOMBIE, x, y, hp, DEFAULT_SPEED, world) {
 }
 
-Zombie::Zombie(ImageID imageID, int x, int y, int hp, int speed, GameWorld* world)
-	: GameObject(imageID, x, y, LayerID::ZOMBIES, 20, 80, imageID == ImageID::POLE_VAULTING_ZOMBIE ? AnimID::RUN : AnimID::WALK),
-	  m_world(world), m_imageID(imageID), m_hp(hp), m_speed(speed), m_isPoleRunning(imageID == ImageID::POLE_VAULTING_ZOMBIE) {
+Zombie::Zombie(ZombieKind kind, ImageID imageID, int x, int y, int hp, int speed, GameWorld* world)
+	: GameObject(imageID, x, y, LayerID::ZOMBIES, WIDTH, HEIGHT, kind == ZombieKind::Pole ? AnimID::RUN : AnimID::WALK),
+	  m_world(world), m_kind(kind), m_hp(hp), m_speed(speed), m_isPoleRunning(kind == ZombieKind::Pole) {
 }
 
 void Zombie::Update() {
 	if (IsDead()) {
 		return;
 	}
-
-	if ((m_imageID == ImageID::CONEHEAD_ZOMBIE || m_imageID == ImageID::BUCKET_HEAD_ZOMBIE) && m_hp <= 200) {
+	//如果是路障僵尸或铁桶僵尸，并且血量低于 200，就换成普通僵尸图片
+	if ((m_kind == ZombieKind::Conehead || m_kind == ZombieKind::Bucket) && m_hp <= ARMOR_BREAK_HP) {
 		ChangeImage(ImageID::REGULAR_ZOMBIE);
-		m_imageID = ImageID::REGULAR_ZOMBIE;
+		m_kind = ZombieKind::Regular;
 	}
 
 	if (m_isJumping) {
@@ -57,34 +59,34 @@ void Zombie::Update() {
 		if (m_jumpTicks <= 0) {
 			m_isJumping = false;
 			m_isPoleRunning = false;
-			const int landingX = std::max(35, GetX() - 150);
+			const int landingX = GetX() - POLE_JUMP_DISTANCE;
 			MoveTo(landingX, GetY());
 			PlayAnimation(AnimID::WALK);
 		}
 		return;
 	}
-
+//原地吃
 	if (m_isEating) {
 		if (GetCurrentAnimation() != AnimID::EAT) {
 			PlayAnimation(AnimID::EAT);
 		}
 		return;
 	}
-
+//撑杆跳僵尸
 	if (m_isPoleRunning) {
-		if (m_world != nullptr && m_world->HasPlantAt(GetX() - 60, GetY(), GetWidth(), GetHeight())) {
+		if (m_world != nullptr && m_world->HasPlantAt(GetX() - POLE_PLANT_CHECK_OFFSET_X, GetY(), GetWidth(), GetHeight())) {
 			m_isJumping = true;
-			m_jumpTicks = 42;
+			m_jumpTicks = POLE_JUMP_TICKS;
 			PlayAnimation(AnimID::JUMP);
 			return;
 		}
 
-		const int nx = GetX() - 2;
+		const int nx = GetX() - POLE_RUN_SPEED;
 		MoveTo(nx, GetY());
 		if (GetCurrentAnimation() != AnimID::RUN) {
 			PlayAnimation(AnimID::RUN);
 		}
-		if (nx < -50) {
+		if (nx < OFFSCREEN_LEFT_X) {
 			MarkDead();
 		}
 		return;
@@ -96,16 +98,16 @@ void Zombie::Update() {
 		PlayAnimation(AnimID::WALK);
 	}
 
-	if (nx < -50) {
+	if (nx < OFFSCREEN_LEFT_X) {
 		MarkDead();
 	}
 }
 
 void Zombie::OnClick() {
 }
-
+//蹦极僵尸
 BungeeZombie::BungeeZombie(GameWorld* world, int x, int targetY, int row, int col)
-	: GameObject(ImageID::BUNGEE_ZOMBIE, x, targetY + 180, LayerID::ZOMBIES, 20, 80, AnimID::NO_ANIMATION),
+	: GameObject(ImageID::BUNGEE_ZOMBIE, x, targetY + START_OFFSET_Y, LayerID::ZOMBIES, WIDTH, HEIGHT, AnimID::NO_ANIMATION),
 	  m_world(world), m_targetY(targetY), m_row(row), m_col(col) {
 }
 
@@ -128,9 +130,9 @@ void BungeeZombie::Update() {
 	if (IsDead()) {
 		return;
 	}
-
+//下降
 	if (m_state == State::DESCENDING) {
-		const int nextY = GetY() - 8;
+		const int nextY = GetY() - MOVE_SPEED;
 		if (nextY <= m_targetY) {
 			MoveTo(GetX(), m_targetY);
 			ChangeImage(ImageID::BUNGEE_ZOMBIE_GRAB);
@@ -140,7 +142,7 @@ void BungeeZombie::Update() {
 		}
 		return;
 	}
-
+//抓植物
 	if (m_state == State::GRABBING) {
 		--m_grabTicks;
 		if (m_grabTicks <= 0) {
@@ -152,10 +154,10 @@ void BungeeZombie::Update() {
 		}
 		return;
 	}
-
-	const int nextY = GetY() + 8;
+//向上移动
+	const int nextY = GetY() + MOVE_SPEED;
 	MoveTo(GetX(), nextY);
-	if (nextY >= WINDOW_HEIGHT + 80) {
+	if (nextY >= WINDOW_HEIGHT + OFFSCREEN_BOTTOM_OFFSET) {
 		MarkDead();
 	}
 }

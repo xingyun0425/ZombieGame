@@ -5,6 +5,10 @@
 
 class PeaObject : public GameObject {
 public:
+	static constexpr int WIDTH = 28;
+	static constexpr int HEIGHT = 28;
+	static constexpr int SPEED = 8;
+
 	PeaObject(int x, int y);
 	~PeaObject() override = default;
 
@@ -13,7 +17,7 @@ public:
 	void OnClick() override;
 
 private:
-	int m_speed = 8;
+	int m_speed = SPEED;
 };
 
 #endif

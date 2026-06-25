@@ -8,8 +8,18 @@
 #include <cmath>
 #include <memory>
 
+namespace {
+constexpr int INITIAL_STAGE_SUN = 150;
+constexpr int PEA_DAMAGE = 24;
+constexpr int SUNFLOWER_GUARANTEE_DIVISOR = 5;
+constexpr int PLANT_DEFENSE_REDLINE_GAP_COLS = 2;
+constexpr int PLANT_ROLL_MIN = 1;
+constexpr int PLANT_ROLL_MAX = 4;
+constexpr int PROGRESS_STAGE_IMAGE_COUNT = 8;
+constexpr int PROGRESS_STAGE_IMAGE_STEPS = PROGRESS_STAGE_IMAGE_COUNT - 1;
+}
 
-class Background : public ObjectBase {
+class Background : public ObjectBase { //背景图
 public:
   Background()
     : ObjectBase(ImageID::BACKGROUND, WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2, LayerID::BACKGROUND, WINDOW_WIDTH, WINDOW_HEIGHT, AnimID::NO_ANIMATION) {}
@@ -18,7 +28,7 @@ public:
   void OnClick() override {}
 };
 
-class HudSprite : public ObjectBase {
+class HudSprite : public ObjectBase { //UI图片，脑子红线进度条
 public:
   HudSprite(ImageID imageID, int x, int y, int width, int height, LayerID layer = LayerID::UI)
     : ObjectBase(imageID, x, y, layer, width, height, AnimID::NO_ANIMATION) {}
@@ -27,7 +37,7 @@ public:
   void OnClick() override {}
 };
 
-class CardSprite : public HudSprite {
+class CardSprite : public HudSprite { //僵尸卡牌
 public:
   CardSprite(GameWorld* world, int index, ImageID imageID, int x, int y, int width, int height)
     : HudSprite(imageID, x, y, width, height, LayerID::UI), m_world(world), m_index(index) {}
@@ -39,7 +49,7 @@ private:
   int m_index = -1;
 };
 
-class SlotSprite : public HudSprite {
+class SlotSprite : public HudSprite { //草坪投放精灵
 public:
   SlotSprite(GameWorld* world, int row, int col, int x, int y, int width, int height)
     : HudSprite(ImageID::NONE, x, y, width, height, LayerID::UI), m_world(world), m_row(row), m_col(col) {}
@@ -52,6 +62,7 @@ private:
   int m_col = 0;
 };
 
+//把行列转换成屏幕坐标
 static int RowToCenterY(int row) {
   return FIRST_ROW_CENTER + row * LAWN_GRID_HEIGHT;
 }
@@ -64,20 +75,29 @@ static int ColToLeftEdgeX(int col) {
   return LAWN_GRID_LEFT + col * LAWN_GRID_WIDTH;
 }
 
+//判断两个以中心点为坐标的矩形是否重叠
+static bool RectsOverlap(int lhsX, int lhsY, int lhsWidth, int lhsHeight,
+                         int rhsX, int rhsY, int rhsWidth, int rhsHeight) {
+  const int dx = std::abs(lhsX - rhsX);
+  const int dy = std::abs(lhsY - rhsY);
+  return dx <= (lhsWidth + rhsWidth) / 2 &&
+         dy <= (lhsHeight + rhsHeight) / 2;
+}
+
+//判断两个对象矩形是否重叠
 static bool RectsOverlap(const ObjectBase* lhs, const ObjectBase* rhs) {
   if (lhs == nullptr || rhs == nullptr) {
     return false;
   }
-  const int dx = std::abs(lhs->GetX() - rhs->GetX());
-  const int dy = std::abs(lhs->GetY() - rhs->GetY());
-  return dx <= (lhs->GetWidth() + rhs->GetWidth()) / 2 &&
-         dy <= (lhs->GetHeight() + rhs->GetHeight()) / 2;
+  return RectsOverlap(lhs->GetX(), lhs->GetY(), lhs->GetWidth(), lhs->GetHeight(),
+                      rhs->GetX(), rhs->GetY(), rhs->GetWidth(), rhs->GetHeight());
 }
 
+//判断是否为植物类型 
 static bool IsPlantType(GameObjectType type) {
   return type == GameObjectType::PLANT || type == GameObjectType::SUNFLOWER;
 }
-
+//判断是否为僵尸类型
 static bool IsZombieType(GameObjectType type) {
   return type == GameObjectType::ZOMBIE || type == GameObjectType::BUNGEE;
 }
@@ -96,13 +116,13 @@ static ImageID ProgressStageImage(int stage) {
   }
 }
 
-void CardSprite::OnClick() {
+void CardSprite::OnClick() { //点卡牌
   if (m_world != nullptr) {
     m_world->SelectZombieCard(m_index);
   }
 }
 
-void SlotSprite::OnClick() {
+void SlotSprite::OnClick() { //点格子
   if (m_world != nullptr) {
     m_world->TryDeployZombieCardAt(m_row, m_col);
   }
@@ -120,7 +140,7 @@ void GameWorld::Init() {
   }
 
   // 创建阳光计数器文本（左上）
-  m_sun = 150;
+  m_sun = INITIAL_STAGE_SUN;
   m_sunCounter = std::make_unique<TextBase>(SUN_COUNTER_X, SUN_COUNTER_Y, std::to_string(m_sun), 0.0, 0.0, 0.0, true);
   
 
@@ -137,36 +157,34 @@ void GameWorld::Init() {
   m_progressStageSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_STAGE_1, WINDOW_WIDTH - 95, 20, 158, 24);
   m_progressFillSprite = AddObject<HudSprite>(ImageID::PROGRESS_METER_FILL, WINDOW_WIDTH - 95, 6, 86, 11);
 
-  // 创建红线：位置由推进阶段 + 1 列缓冲区共同决定
+  // 创建红线：位置由推进阶段+1列缓冲区共同决定
   m_progressStage = 1;
-  m_redLineCol = std::min(INITIAL_ZOMBIE_DEPLOYMENT_START_COL + (m_progressStage - 1) + ZOMBIE_DEPLOYMENT_BUFFER_COLS,
-                          GAME_COLS - 1);
+  m_redLineCol = std::min(INITIAL_ZOMBIE_DEPLOYMENT_START_COL + (m_progressStage - 1) + ZOMBIE_DEPLOYMENT_BUFFER_COLS, GAME_COLS - 1);
   m_redLineSprite = AddObject<HudSprite>(ImageID::RED_LINE, ColToLeftEdgeX(m_redLineCol), LAWN_GRID_CENTER_Y, 22, 502);
 
   // 创建顶端僵尸卡牌按钮（普通首位，其他四位顺序为：路障、撑杆跳、铁桶、蹦极）
-  // 使用 Traits 模板统一创建卡牌并关联贴图
-  ObjectBase* regularCardSprite = AddObject<CardSprite>(this, 0, ImageID::ZOMBIE_CARD_REGULAR, ZOMBIE_CARD_FIRST_X, ZOMBIE_CARD_Y, 50, 70);
-  auto regCard = MakeCardInfo<RegularZombieTraits>();
+  ObjectBase* regularCardSprite = AddObject<CardSprite>(this, 0, ImageID::ZOMBIE_CARD_REGULAR, ZOMBIE_CARD_FIRST_X, ZOMBIE_CARD_Y, SEED_WIDTH, SEED_HEIGHT);
+  auto regCard = MakeCardInfo<RegularZombieTraits>();  // 使用 Traits 模板统一创建卡牌并关联贴图
   regCard.sprite = regularCardSprite;
-  regCard.cooldownMask = AddObject<HudSprite>(ImageID::NONE, -1000, -1000, 50, 70, LayerID::COOLDOWN_MASK);
+  regCard.cooldownMask = AddObject<HudSprite>(ImageID::NONE, -1000, -1000, SEED_WIDTH, SEED_HEIGHT, LayerID::COOLDOWN_MASK);
   m_zombieCards.push_back(regCard);
 
-  // 其余卡牌按顺序创建，并使用 Traits 定义属性
+//路障
   ObjectBase* coneSprite = AddObject<CardSprite>(this, 1, ImageID::ZOMBIE_CARD_CONEHEAD, ZOMBIE_CARD_FIRST_X + 1 * ZOMBIE_CARD_SPACING, ZOMBIE_CARD_Y, SEED_WIDTH, SEED_HEIGHT);
   auto coneCard = MakeCardInfo<ConeheadZombieTraits>(); coneCard.sprite = coneSprite;
   coneCard.cooldownMask = AddObject<HudSprite>(ImageID::NONE, -1000, -1000, SEED_WIDTH, SEED_HEIGHT, LayerID::COOLDOWN_MASK);
   m_zombieCards.push_back(coneCard);
-
+//撑杆跳
   ObjectBase* poleSprite = AddObject<CardSprite>(this, 2, ImageID::ZOMBIE_CARD_POLE, ZOMBIE_CARD_FIRST_X + 2 * ZOMBIE_CARD_SPACING, ZOMBIE_CARD_Y, SEED_WIDTH, SEED_HEIGHT);
   auto poleCard = MakeCardInfo<PoleZombieTraits>(); poleCard.sprite = poleSprite;
   poleCard.cooldownMask = AddObject<HudSprite>(ImageID::NONE, -1000, -1000, SEED_WIDTH, SEED_HEIGHT, LayerID::COOLDOWN_MASK);
   m_zombieCards.push_back(poleCard);
-
+//铁桶
   ObjectBase* bucketSprite = AddObject<CardSprite>(this, 3, ImageID::ZOMBIE_CARD_BUCKET, ZOMBIE_CARD_FIRST_X + 3 * ZOMBIE_CARD_SPACING, ZOMBIE_CARD_Y, SEED_WIDTH, SEED_HEIGHT);
   auto bucketCard = MakeCardInfo<BucketZombieTraits>(); bucketCard.sprite = bucketSprite;
   bucketCard.cooldownMask = AddObject<HudSprite>(ImageID::NONE, -1000, -1000, SEED_WIDTH, SEED_HEIGHT, LayerID::COOLDOWN_MASK);
   m_zombieCards.push_back(bucketCard);
-
+//蹦极
   ObjectBase* bungeeSprite = AddObject<CardSprite>(this, 4, ImageID::ZOMBIE_CARD_BUNGEE, ZOMBIE_CARD_FIRST_X + 4 * ZOMBIE_CARD_SPACING, ZOMBIE_CARD_Y, SEED_WIDTH, SEED_HEIGHT);
   auto bungeeCard = MakeCardInfo<BungeeZombieTraits>(); bungeeCard.sprite = bungeeSprite;
   bungeeCard.cooldownMask = AddObject<HudSprite>(ImageID::NONE, -1000, -1000, SEED_WIDTH, SEED_HEIGHT, LayerID::COOLDOWN_MASK);
@@ -185,7 +203,7 @@ void GameWorld::Init() {
       m_slots.push_back(si);
     }
   }
-
+//生成初始植物防线并更新进度条
   GeneratePlantDefense();
   UpdateProgressUI();
 
@@ -196,13 +214,13 @@ void GameWorld::Init() {
   AddObject<Background>();
 }
 
+//每一帧的改变
 LevelStatus GameWorld::Update() {
   if (m_sunCounter != nullptr) {
-    m_sunCounter->SetText(std::to_string(m_sun));
+    m_sunCounter->SetText(std::to_string(m_sun));//更新阳光文本
   }
 
-  // First pass: update all active gameplay objects. During Update(),
-  // objects may call GameWorld::QueueAddObject() to schedule new objects.
+//更新所有游戏对象
   for (auto& owned : m_gameObjects) {
     GameObject* object = owned.get();
     if (object != nullptr) {
@@ -210,8 +228,7 @@ LevelStatus GameWorld::Update() {
     }
   }
 
-  // Tick zombie card cooldowns once per frame. Cooldown only advances after
-  // a successful deployment has already started it.
+//更新卡牌冷却
   for (auto& card : m_zombieCards) {
     if (card.cooldownRemaining > 0) {
       --card.cooldownRemaining;
@@ -219,13 +236,14 @@ LevelStatus GameWorld::Update() {
     if (card.cooldownMask != nullptr) {
       if (card.cooldownRemaining > 0) {
         card.cooldownMask->ChangeImage(ImageID::COOLDOWN_MASK);
-      } else {
+      } 
+      else {//冷却结束
         card.cooldownMask->ChangeImage(ImageID::NONE);
         card.cooldownMask->MoveTo(-1000, -1000);
       }
     }
   }
-
+//清除所有僵尸的吃植物状态
   for (auto& owned : m_gameObjects) {
     GameObject* object = owned.get();
     if (object != nullptr && !object->IsDead() && object->GetType() == GameObjectType::ZOMBIE) {
@@ -233,10 +251,9 @@ LevelStatus GameWorld::Update() {
     }
   }
 
-  // Collision pass: each pair is checked once per frame to avoid duplicate
-  // triggering from symmetric iteration order.
-  for (std::size_t i = 0; i < m_gameObjects.size(); ++i) {
-    GameObject* lhs = m_gameObjects[i].get();
+//碰撞检测
+  for (std::size_t i = 0; i < m_gameObjects.size(); ++i) {//僵尸植物豌豆阳光遍历
+    GameObject* lhs = m_gameObjects[i].get(); //m_gameObjects 里面存的是：std::unique_ptr<GameObject>
     if (lhs == nullptr || lhs->IsDead()) {
       continue;
     }
@@ -251,20 +268,27 @@ LevelStatus GameWorld::Update() {
 
       const GameObjectType lhsType = lhs->GetType();
       const GameObjectType rhsType = rhs->GetType();
+      //豌豆vs僵尸
       if (lhsType == GameObjectType::PROJECTILE && IsZombieType(rhsType)) {
         lhs->MarkDead();
-        rhs->TakeDamage(24);
+        rhs->TakeDamage(PEA_DAMAGE);
         break;
-      } else if (IsZombieType(lhsType) && rhsType == GameObjectType::PROJECTILE) {
+      } 
+      //僵尸vs豌豆
+      else if (IsZombieType(lhsType) && rhsType == GameObjectType::PROJECTILE) {
         rhs->MarkDead();
-        lhs->TakeDamage(24);
-      } else if (IsPlantType(lhsType) && rhsType == GameObjectType::ZOMBIE) {
-        auto* zombie = static_cast<Zombie*>(rhs);
+        lhs->TakeDamage(PEA_DAMAGE);
+      } 
+      //植物vs僵尸
+      else if (IsPlantType(lhsType) && rhsType == GameObjectType::ZOMBIE) {
+        auto* zombie = static_cast<Zombie*>(rhs);//转成僵尸特有类，调用函数
         if (zombie->CanEatPlant()) {
           zombie->SetEating(true);
           lhs->TakeDamage(zombie->GetPlantBiteDamage());
         }
-      } else if (lhsType == GameObjectType::ZOMBIE && IsPlantType(rhsType)) {
+      } 
+      //僵尸vs植物
+      else if (lhsType == GameObjectType::ZOMBIE && IsPlantType(rhsType)) {
         auto* zombie = static_cast<Zombie*>(lhs);
         if (zombie->CanEatPlant()) {
           zombie->SetEating(true);
@@ -274,11 +298,10 @@ LevelStatus GameWorld::Update() {
     }
   }
 
-  // Zombie-to-brain collision is handled against the static brain icons.
-  // A brain can only be consumed once because we track per-row alive state.
+  //僵尸吃脑子
   for (auto& owned : m_gameObjects) {
     GameObject* object = owned.get();
-    if (object == nullptr || object->IsDead() || object->GetType() != GameObjectType::ZOMBIE) {
+    if (object == nullptr || object->IsDead() || object->GetType() != GameObjectType::ZOMBIE) {//不是普通僵尸就跳过（特指蹦极僵尸）
       continue;
     }
     for (int row = 0; row < GAME_ROWS; ++row) {
@@ -287,7 +310,7 @@ LevelStatus GameWorld::Update() {
       }
       ObjectBase* brain = m_brainIcons[row];
       if (brain != nullptr && RectsOverlap(object, brain)) {
-        object->MarkDead();
+        object->MarkDead(); //被吃掉脑子的僵尸会立刻标记死亡
         m_brainAlive[row] = false;
         brain->ChangeImage(ImageID::NONE);
         if (m_brainCount > 0) {
@@ -302,10 +325,7 @@ LevelStatus GameWorld::Update() {
     }
   }
 
-  // After updating existing objects, append any objects that were queued
-  // during the update pass. We append to the end so newly created objects
-  // are not updated until the next frame, avoiding iterator invalidation
-  // and keeping deterministic behavior.
+//把 m_pendingAdds 里的新对象加入 m_gameObjects
   if (!m_pendingAdds.empty()) {
     for (auto& object : m_pendingAdds) {
       m_gameObjects.push_back(std::move(object));
@@ -313,7 +333,7 @@ LevelStatus GameWorld::Update() {
     m_pendingAdds.clear();
   }
 
-  // Second pass: remove dead gameplay objects from storage.
+//清理死亡对象
   auto aliveEnd = std::remove_if(m_gameObjects.begin(), m_gameObjects.end(),
     [this](const std::unique_ptr<GameObject>& owned) {
       GameObject* object = owned.get();
@@ -323,7 +343,6 @@ LevelStatus GameWorld::Update() {
       if (!object->IsDead()) {
         return false;
       }
-
       if (object->GetType() == GameObjectType::SUNFLOWER) {
         SpawnSunBurst(object->GetX(), object->GetY());
       }
@@ -331,7 +350,7 @@ LevelStatus GameWorld::Update() {
       return true;
     });
   m_gameObjects.erase(aliveEnd, m_gameObjects.end());
-
+//判断胜利
   if (m_brainCount <= 0) {
     if (m_progressStage >= TOTAL_ROUNDS) {
       return LevelStatus::WINNING;
@@ -339,7 +358,7 @@ LevelStatus GameWorld::Update() {
 
     StartNextStage();
   }
-
+//失败判定
   const int cheapestCost = CheapestZombieCost();
   if (m_brainCount > 0 &&
       cheapestCost > 0 &&
@@ -353,10 +372,9 @@ LevelStatus GameWorld::Update() {
 }
 
 void GameWorld::CleanUp() {
-  // unique_ptr containers own all allocated objects.
   m_objects.clear();
   m_gameObjects.clear();
-
+//清理文本对象reset
   m_sunCounter.reset();
   m_brainCountText.reset();
   m_roundText.reset();
@@ -370,7 +388,7 @@ void GameWorld::CleanUp() {
   }
   m_brainAlive.fill(false);
 
-  // 清理槽位与卡牌记录（sprite 已由 m_objects 删除）
+  // 清理槽位与卡牌记录
   m_slots.clear();
   m_zombieCards.clear();
   m_selectedCardIndex = -1;
@@ -385,10 +403,10 @@ void GameWorld::CleanUp() {
       m_hasPlant[row][col] = false;
     }
   }
-
+//记录植物对象在哪个格子
   m_plantCells.clear();
 
-  // 清理任何在 Update 中排队但未加入的对象
+// 清理本帧准备加入的新对象
   m_pendingAdds.clear();
 }
 
@@ -401,7 +419,7 @@ void GameWorld::AddSun(int amount) {
     m_sunCounter->SetText(std::to_string(m_sun));
   }
 }
-
+//散落阳光
 void GameWorld::SpawnSunBurst(int x, int y) {
   static const int offsets[6][2] = {
     { -18, -12 }, { 18, -12 }, { -24, 8 }, { 24, 8 }, { -8, 24 }, { 8, 24 }
@@ -409,10 +427,10 @@ void GameWorld::SpawnSunBurst(int x, int y) {
   for (const auto& offset : offsets) {
     const int sunX = x + offset[0];
     const int sunY = y + offset[1];
-    QueueAddObject(std::make_unique<SunObject>(this, x, y, sunX, sunY, 25));
+    QueueAddObject(std::make_unique<SunObject>(this, x, y, sunX, sunY, SUN_VALUE));
   }
 }
-
+//生成植物
 void GameWorld::SpawnSunflower(int row, int col) {
   if (row < 0 || row >= GAME_ROWS || col < 0 || col >= GAME_COLS) {
     return;
@@ -423,7 +441,7 @@ void GameWorld::SpawnSunflower(int row, int col) {
   const int x = ColToCenterX(col);
   const int y = RowToCenterY(row);
   auto* sunflower = AddGameObject<Sunflower>(this, x, y, row, col);
-  RegisterPlantCell(sunflower, row, col);
+  RegisterPlantCell(sunflower, row, col); //记录植物占用格子
 }
 
 void GameWorld::SpawnWallnut(int row, int col) {
@@ -465,10 +483,11 @@ void GameWorld::SpawnRepeater(int row, int col) {
   RegisterPlantCell(repeater, row, col);
 }
 
-void GameWorld::SpawnPea(int x, int y) {
-  QueueAddObject(std::make_unique<PeaObject>(x, y));
+void GameWorld::SpawnPea(int x, int y) {//豌豆子弹
+  QueueAddObject(std::make_unique<PeaObject>(x, y));//放进 m_pendingAdds 队列
 }
 
+//判断某行某列右边是否有僵尸
 bool GameWorld::HasZombieOnRight(int row, int x) const {
   const int rowY = RowToCenterY(row);
   for (const auto& owned : m_gameObjects) {
@@ -477,13 +496,13 @@ bool GameWorld::HasZombieOnRight(int row, int x) const {
       continue;
     }
     const int zombieRightEdge = object->GetX() + object->GetWidth() / 2;
-    if (std::abs(object->GetY() - rowY) <= LAWN_GRID_HEIGHT / 2 && zombieRightEdge > x) {
+    if (std::abs(object->GetY() - rowY) <= LAWN_GRID_HEIGHT / 2 && zombieRightEdge > x) { //判断同一行且僵尸右边缘在 x 右边
       return true;
     }
   }
   return false;
 }
-
+//矩形碰撞判断是否碰到植物
 bool GameWorld::HasPlantAt(int x, int y, int width, int height) const {
   for (const auto& owned : m_gameObjects) {
     const GameObject* object = owned.get();
@@ -491,16 +510,16 @@ bool GameWorld::HasPlantAt(int x, int y, int width, int height) const {
       continue;
     }
 
-    const int dx = std::abs(x - object->GetX());
-    const int dy = std::abs(y - object->GetY());
-    if (dx <= (width + object->GetWidth()) / 2 &&
-        dy <= (height + object->GetHeight()) / 2) {
+    if (RectsOverlap(x, y, width, height,
+                     object->GetX(), object->GetY(),
+                     object->GetWidth(), object->GetHeight())) {
       return true;
     }
   }
   return false;
 }
 
+//蹦极僵尸偷植物
 bool GameWorld::StealPlantAt(int row, int col) {
   for (auto& owned : m_gameObjects) {
     GameObject* object = owned.get();
@@ -508,7 +527,7 @@ bool GameWorld::StealPlantAt(int row, int col) {
       continue;
     }
 
-    auto it = m_plantCells.find(object);
+    auto it = m_plantCells.find(object);//m_plantCells 记录了植物对象对应的行列
     if (it == m_plantCells.end()) {
       continue;
     }
@@ -520,10 +539,11 @@ bool GameWorld::StealPlantAt(int row, int col) {
   return false;
 }
 
+//生成植物防线：随机生成植物，保证每五个格子至少有一个向日葵
 void GameWorld::GeneratePlantDefense() {
-  std::vector<std::pair<int, int>> cells;
-  std::vector<bool> forceSunflower;
-  const int maxPlantCol = std::max(0, m_redLineCol - 2);
+  std::vector<std::pair<int, int>> cells; 
+  std::vector<bool> forceSunflower;//记录第 i 个格子是否强制种向日葵
+  const int maxPlantCol = std::max(0, m_redLineCol - PLANT_DEFENSE_REDLINE_GAP_COLS);
   for (int row = 0; row < GAME_ROWS; ++row) {
     for (int col = 0; col <= maxPlantCol; ++col) {
       cells.push_back({ row, col });
@@ -533,16 +553,16 @@ void GameWorld::GeneratePlantDefense() {
   forceSunflower.assign(cells.size(), false);
   std::vector<int> availableIndices;
   for (std::size_t i = 0; i < cells.size(); ++i) {
-    availableIndices.push_back(static_cast<int>(i));
+    availableIndices.push_back(static_cast<int>(i)); //保存所有格子的下标
   }
 
-  const int guaranteedSunflowers = static_cast<int>(cells.size()) / 5;
+  const int guaranteedSunflowers = static_cast<int>(cells.size()) / SUNFLOWER_GUARANTEE_DIVISOR;
   for (int count = 0; count < guaranteedSunflowers && !availableIndices.empty(); ++count) {
     const int pick = randInt(0, static_cast<int>(availableIndices.size()) - 1);
     forceSunflower[availableIndices[pick]] = true;
     availableIndices.erase(availableIndices.begin() + pick);
   }
-
+//生成植物
   for (std::size_t i = 0; i < cells.size(); ++i) {
     const int row = cells[i].first;
     const int col = cells[i].second;
@@ -551,7 +571,7 @@ void GameWorld::GeneratePlantDefense() {
       continue;
     }
 
-    const int plantRoll = randInt(1, 4);
+    const int plantRoll = randInt(PLANT_ROLL_MIN, PLANT_ROLL_MAX);
     if (plantRoll == 1) {
       SpawnPeashooter(row, col);
     } else if (plantRoll == 2) {
@@ -576,13 +596,14 @@ void GameWorld::ClearStageObjects() {
   }
 }
 
+//进入下一关，重置关卡
 void GameWorld::StartNextStage() {
   ClearStageObjects();
 
   ++m_progressStage;
   UpdateRedLinePosition();
 
-  m_sun = 150;
+  m_sun = INITIAL_STAGE_SUN;
   if (m_sunCounter != nullptr) {
     m_sunCounter->SetText(std::to_string(m_sun));
   }
@@ -591,6 +612,7 @@ void GameWorld::StartNextStage() {
   if (m_brainCountText != nullptr) {
     m_brainCountText->SetText(std::to_string(m_brainCount));
   }
+
   for (int row = 0; row < GAME_ROWS; ++row) {
     m_brainAlive[row] = true;
     if (m_brainIcons[row] != nullptr) {
@@ -609,11 +631,15 @@ void GameWorld::StartNextStage() {
   UpdateProgressUI();
 }
 
+//更新进度条 UI 图片
 void GameWorld::UpdateProgressUI() {
   const int totalBrains = TOTAL_ROUNDS * GAME_ROWS;
   const int eatenBrains = (m_progressStage - 1) * GAME_ROWS + (GAME_ROWS - m_brainCount);
   const int clampedEaten = std::clamp(eatenBrains, 0, totalBrains);
-  const int stageImage = std::clamp(1 + clampedEaten * 7 / totalBrains, 1, 8);
+ //根据吃掉的脑子数量，计算进度条应该显示第几阶段图片
+  const int stageImage = std::clamp(1 + clampedEaten * PROGRESS_STAGE_IMAGE_STEPS / totalBrains,
+                                    1,
+                                    PROGRESS_STAGE_IMAGE_COUNT);
 
   if (m_progressStageSprite != nullptr) {
     m_progressStageSprite->ChangeImage(clampedEaten >= totalBrains
@@ -641,6 +667,7 @@ bool GameWorld::CanDeployBungeeZombie(int row, int col) const {
   return m_hasPlant[row][col];
 }
 
+//一些失败结局判定
 bool GameWorld::HasCollectibleSun() const {
   for (const auto& owned : m_gameObjects) {
     const GameObject* object = owned.get();
@@ -661,6 +688,17 @@ bool GameWorld::HasActiveZombie() const {
   return false;
 }
 
+int GameWorld::CheapestZombieCost() const {
+  int cheapest = 0;
+  for (const auto& card : m_zombieCards) {
+    if (cheapest == 0 || card.cost < cheapest) {
+      cheapest = card.cost;
+    }
+  }
+  return cheapest;
+}
+
+//判断某行某列是否被僵尸占用
 bool GameWorld::IsZombieSpawnBlocked(int row, int col) const {
   const int spawnX = ColToCenterX(col);
   const int spawnY = RowToCenterY(row);
@@ -677,15 +715,6 @@ bool GameWorld::IsZombieSpawnBlocked(int row, int col) const {
   return false;
 }
 
-int GameWorld::CheapestZombieCost() const {
-  int cheapest = 0;
-  for (const auto& card : m_zombieCards) {
-    if (cheapest == 0 || card.cost < cheapest) {
-      cheapest = card.cost;
-    }
-  }
-  return cheapest;
-}
 //红线位置更新
 void GameWorld::UpdateRedLinePosition() {
   m_redLineCol = std::min(INITIAL_ZOMBIE_DEPLOYMENT_START_COL + (m_progressStage - 1) + ZOMBIE_DEPLOYMENT_BUFFER_COLS,
@@ -703,7 +732,7 @@ bool GameWorld::SelectZombieCard(int index) {
   m_selectedCardIndex = index;
   return true;
 }
-
+//尝试在指定行列投放普通僵尸
 bool GameWorld::TryDeployZombieCardAt(int row, int col) {
   if (m_selectedCardIndex < 0 || m_selectedCardIndex >= static_cast<int>(m_zombieCards.size())) {
     return false;
@@ -714,7 +743,7 @@ bool GameWorld::TryDeployZombieCardAt(int row, int col) {
     return false;
   }
 
-  const bool isBungee = card.image == ImageID::ZOMBIE_CARD_BUNGEE;
+  const bool isBungee = card.kind == ZombieCardKind::Bungee;
   const bool canDeploy = isBungee ? CanDeployBungeeZombie(row, col) : CanDeployRegularZombie(row, col);
   if (!canDeploy || m_sun < card.cost) {
     return false;
@@ -728,7 +757,7 @@ bool GameWorld::TryDeployZombieCardAt(int row, int col) {
   if (isBungee) {
     QueueAddObject(std::make_unique<BungeeZombie>(this, spawnX, spawnY, row, col));
   } else {
-    QueueAddObject(std::make_unique<Zombie>(card.spawnImage, spawnX, spawnY, card.spawnHP, card.spawnSpeed, this));
+    QueueAddObject(std::make_unique<Zombie>(card.spawnKind, card.spawnImage, spawnX, spawnY, card.spawnHP, card.spawnSpeed, this));
   }
   m_sun -= card.cost;
   if (m_sunCounter != nullptr) {
@@ -743,17 +772,18 @@ bool GameWorld::TryDeployZombieCardAt(int row, int col) {
   m_selectedCardIndex = -1;
   return true;
 }
-
+//投放蹦极僵尸
 bool GameWorld::TryDeployBungeeZombieAt(int row, int col) {
   if (m_selectedCardIndex < 0 || m_selectedCardIndex >= static_cast<int>(m_zombieCards.size())) {
     return false;
   }
-  if (m_zombieCards[m_selectedCardIndex].image != ImageID::ZOMBIE_CARD_BUNGEE) {
+  if (m_zombieCards[m_selectedCardIndex].kind != ZombieCardKind::Bungee) {
     return false;
   }
   return TryDeployZombieCardAt(row, col);
 }
 
+//记录植物占用格子
 void GameWorld::RegisterPlantCell(GameObject* plant, int row, int col) {
   if (plant == nullptr) {
     return;
@@ -764,6 +794,7 @@ void GameWorld::RegisterPlantCell(GameObject* plant, int row, int col) {
   }
 }
 
+//清除植物占用
 void GameWorld::ClearPlantCell(GameObject* plant) {
   if (plant == nullptr) {
     return;
